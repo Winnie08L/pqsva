@@ -1,0 +1,60 @@
+from typing import Optional, Callable, Tuple, List
+import numpy as np
+import networkx as nx
+
+#define custom typing for constraints
+ConstraintFunction = Callable[[np.ndarray], bool] #takes a spin config (np.ndarray) and returns True if satisfied
+ConstraintTuple = Tuple[ConstraintFunction, str] #with human readable description of the constraints
+
+class Configuration:
+    """
+    A configuration class for configurations of different problem instances. 
+
+    Attributes:
+        n_spins (int): Number of spins in the system.
+        edge_probability (float): probability of an edge existing in a random graph.
+        weight (float): weight of an edge in a graph. ?float or arr of float???
+    """
+    def __init__(self,
+                 n_spins: int,
+                 edge_probability: float,
+                 weight: Optional[float] = 1.0, 
+                 constraints: Optional[List[ConstraintTuple]] = None):
+        self.n_spins = n_spins
+        self.edge_probability = edge_probability
+        self.weight = weight
+        self.constraints = constraints if constraints is not None else []
+        #generate underlying graph
+        self.graph = self._generate_graph()
+    
+    def _generate_graph(self) -> nx.Graph:
+        """Generate underlying graph"""
+        G = nx.erdos_renyi_graph(n = self.n_spins, p = self.edge_probability)
+        for (u, v) in G.edges():
+            G[u][v]["weight"] = self.weight
+        return G
+    
+    def check_all_constraints(self, solution: np.ndarray) -> Tuple[bool, List[str]]:
+        """
+        Check if a given solution satisfies all constraints.
+        
+        Args:
+            solution (np.ndarray): An array representing the spin configuration (eg. +1, -1)
+        
+        Returns:
+            Tuple[bool, List[str]]: 
+                A tuple containing:
+                                    -True if all constriants satisfied, False otherwise.
+                                    -A list of description for violated constraints.
+        """
+        violated_description = []
+        for check_func, description in self.constraints:
+            if not check_func(solution):
+                violated_description.append(description)
+        
+        all_satisfied = len(violated_description) == 0
+        return all_satisfied, violated_description
+    
+    def get_graph(self) -> nx.Graph:
+        return self.graph
+    
