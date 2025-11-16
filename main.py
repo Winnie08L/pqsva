@@ -16,13 +16,13 @@ def main():
     #suppose working on max-cut problem for now
     graph = max_cut_instance.generate_instance(
         n_nodes = config.n_spins,
-        edge_probability = config.edge_probability
+        edge_probability = config.edge_probability,
         constraints = config.constraints
     )
     #get hamiltonian
     #hamiltonian module in utils.py? or a seperate .py inside utils FOLDER?
-    obj_hamiltonian = hamiltonian_module.get_obj_hamiltonian(config.n_spins)
-    cst_hamiltonian = hamiltonian_module.get_constraint_hamiltonian(graph)
+    obj_hamiltonian = hamiltonian_module.get_obj_hamiltonian(max_cut_instance)
+    cst_hamiltonian = hamiltonian_module.get_constraint_hamiltonian(max_cut_instance)
     transverse_hamiltonian = hamiltonian_module.get_fluctuation_hamiltonian(graph)
 
     #initial state prep?

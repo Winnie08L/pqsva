@@ -13,16 +13,19 @@ class Configuration:
     Attributes:
         n_spins (int): Number of spins in the system.
         edge_probability (float): probability of an edge existing in a random graph.
-        weight (float): weight of an edge in a graph. ?float or arr of float???
+        node_weight (float): weight of a node in a graph. (h_i) ?float or arr of float???
+        edge_weight (float): weight of an edge in a graph (J_ij)
     """
     def __init__(self,
                  n_spins: int,
                  edge_probability: float,
-                 weight: Optional[float] = 1.0, 
+                 node_weight: Optional[float] = 1.0,
+                 edge_weight: Optional[float] = 1.0, 
                  constraints: Optional[List[ConstraintTuple]] = None):
         self.n_spins = n_spins
         self.edge_probability = edge_probability
-        self.weight = weight
+        self.node_weight = node_weight
+        self.edge_weight = edge_weight
         self.constraints = constraints if constraints is not None else []
         #generate underlying graph
         self.graph = self._generate_graph()
@@ -30,8 +33,10 @@ class Configuration:
     def _generate_graph(self) -> nx.Graph:
         """Generate underlying graph"""
         G = nx.erdos_renyi_graph(n = self.n_spins, p = self.edge_probability)
+        for i in G.nodes():
+            G[i]["node weight"] = self.node_weight
         for (u, v) in G.edges():
-            G[u][v]["weight"] = self.weight
+            G[u][v]["edge weight"] = self.edge_weight
         return G
     
     def check_all_constraints(self, solution: np.ndarray) -> Tuple[bool, List[str]]:
