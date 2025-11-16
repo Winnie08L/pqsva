@@ -72,23 +72,40 @@ def get_constraint_hamiltonian(config: Configuration) -> qutip.Qobj:
         h_i = data.get("node weight", 1.0) #get interaction, default to 1.0 if not present
         #create list of identity operators
         identity_ops_copy = identity_ops
-        #should note that \sigma_i * \sigma_j is actually I*I*...*I_{i-1}*\sigma_i*\sigma_j*I*...*I
+        #should note that \sigma_i  is actually I*I*...*I_{i-1}*\sigma_i*I*...*I
         identity_ops_copy[i] = qutip.sigmaz()
         H_cst += h_i * qutip.tensor(identity_ops_copy)
 
     return H_cst
 
-def evolve_schrodinger(h_ising: Qobj, 
-                       h_cst: Qobj, 
-                       init_state: Qobj, 
-                       evol_time:  int, 
-                       schedule: Callable,
-                       time_step: int = 10,
-                       operator_list: Any | None = None)->Qobj:
-    #for time evolution of state psi, from time 0 to T
-    #need changes: hamiltonian should be time-dependent->should be a list of Qobj 
-    #with s at each time steps?
-    hamiltonian = [[h_ising, schedule], [h_cst, (1-schedule)]]
-    tlist = np.arange(0, evol_time, step = time_step)
-    result = sesolve(H=hamiltonian, psi0= init_state, tlist=tlist, e_ops=operator_list)
-    return result.states
+def get_fluctuation_hamiltonian(config: Configuration) -> qutip.Qobj:
+    """
+    Construct the constraint function from the problem defined in Configuration, 
+    based on graph structure and potential constraints.
+
+    From the paper, the fluctuation Hamiltonian is in the form of a transverse field on spins: 
+    H_q = \sum_{i in V} \sigma^x _i
+
+    Args:
+        config (Configuration): The problem configuration containing the graph.
+
+    Returns: 
+        Qobj: The constriant Hamiltonian as a QuTip QObj (a 2^n x 2^n matrix)
+    """
+    graph = config.config
+    n_spins = config.n_spins
+
+    if n_spins == 0:
+        return qutip.qeye(1) * 0
+    
+    identity_ops = [qutip.qeye(2)]*n_spins
+    H_q = 0 * qutip.tensor(identity_ops)
+    
+    for (i, _) in graph.nodes(data = False):
+        #create list of identity operators
+        identity_ops_copy = identity_ops
+        identity_ops_copy[i] = qutip.sigmax()
+        H_q += qutip.tensor(identity_ops_copy)
+
+    return H_q
+
