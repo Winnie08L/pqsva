@@ -109,3 +109,56 @@ def get_fluctuation_hamiltonian(config: Configuration) -> qutip.Qobj:
 
     return H_q
 
+
+def get_config_distribution(
+        state_psi: qutip.Qobj,
+        n_spins: int
+) -> dict: 
+    """
+    Calculates the probability distribution P(σ) for all spin configurations σ
+    from the final quantum state vector |ψ⟩.
+
+    P(σ) = |⟨σ|ψ⟩|² = |ψ[σ]|² (where ψ[σ] is the amplitude for configuration σ)
+
+    Args:
+        state_psi (Qobj): The final quantum state vector |ψ⟩ obtained from the simulation,
+                           represented as a QuTiP Qobj (a column vector).
+        n_spins (int): The number of spins/qubits in the system.
+
+    Returns:
+        dict: A dictionary where keys are bitstring representations of spin configurations
+              (e.g., '000', '001', ..., '111') and values are their corresponding probabilities P(σ).
+              Only configurations with non-zero probability (above numerical precision) might be included,
+              depending on the implementation. To get all, iterate up to 2^n_spins.
+    """
+    #check if final state is a state vector (ket)
+    if state_psi.type != "ket":
+        if state_psi.type == "oper":  
+            #if receive the density matrix
+            print("Warning: Input state appears to be a density matrix. Calculating probabilities from diagonal.")
+            state_vector = np.sqrt(np.diagonal(state_psi.full())) #sqrt of diagonal being amplitude
+            #here assumed pure state, may need more robust way if get mixed state (is it possible??)
+        else: 
+            raise ValueError(f"Final state type {state_psi.type} is not supported for probability calculation.")
+    else:
+        state_vector = state_psi.full().flatten() #shape: (2^n_spins, 1) -> (2^n_spins,)
+    
+    expected_dim = 2**n_spins
+    if state_vector.shape[0] != expected_dim:
+        raise ValueError(f"State vector dimension {state_vector.shape[0]} does not match 2^n_spins = {expected_dim}")
+    
+    prob_dist = {}
+    for idx in range(expected_dim):
+        #convert index "idx" to binary stirng representation
+        #pad with leading zeros to ensure it has n_spins bits
+        bitstring = format(idx, f"0{n_spins}b")
+        amplitude = state_vector[idx]
+        probabiility = abs(amplitude)**2
+        prob_dist[bitstring] = probabiility
+
+    #check normalisation
+    total_prob = sum(prob_dist.values())
+    if not np.isclose(total_prob, 1.0, atol=1e-10):
+        raise ValueError(f"Warning: Probabilities sum to {total_prob}, not 1.0. Possible numerical error.")
+    return prob_dist
+
