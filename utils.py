@@ -161,4 +161,3 @@ def get_config_distribution(
     if not np.isclose(total_prob, 1.0, atol=1e-10):
         raise ValueError(f"Warning: Probabilities sum to {total_prob}, not 1.0. Possible numerical error.")
     return prob_dist
-
