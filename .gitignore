@@ -1,2 +1,24 @@
-#plan for project and code structure
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# IDEs
+.vscode/
+.idea/
+
+# Project-specific planning and data
 plan.txt
+implementation_plan.md
+task.md
+walkthrough.md
+extract_pdf.py
+paper.txt
+
+

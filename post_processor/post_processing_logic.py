@@ -1,138 +1,84 @@
-from typing import List, bool
+from typing import List, Tuple, Set
 import numpy as np
-import qutip
-from config import ConstraintTuple
-
-#here consider COPs with independent constraints, check independence of constraints
-def _check_constraints_independence(constraints: List[ConstraintTuple])-> bool:
-    #??? how to check indepdence of constriants when it is callable?
-    #should change later-------------------------------------
-    check = set.intersection(*constraints)
-    return bool(check)
-
-
-#check existance of feasible solutions
-def _categorise_solution(
-        state_psi: qutip.Qobj,
-        constraints: List[ConstraintTuple],
-        n_spins: int) -> dict[set]:
-    #check if final state is a state vector (ket)
-    if state_psi.type != "ket":
-        if state_psi.type == "oper":  
-            #if receive the density matrix
-            print("Warning: Input state appears to be a density matrix. Calculating probabilities from diagonal.")
-            state_vector = np.sqrt(np.diagonal(state_psi.full())) #sqrt of diagonal being amplitude
-            #here assumed pure state, may need more robust way if get mixed state (is it possible??)
-        else: 
-            raise ValueError(f"Final state type {state_psi.type} is not supported for probability calculation.")
-    else:
-        state_vector = state_psi.full().flatten() #shape: (2^n_spins, 1) -> (2^n_spins,)
-    
-    expected_dim = 2**n_spins
-    if state_vector.shape[0] != expected_dim:
-        raise ValueError(f"State vector dimension {state_vector.shape[0]} does not match 2^n_spins = {expected_dim}")
-    
-    infeasible = set()
-    feasible = set()
-    for idx in range(expected_dim):
-        for check_func, _ in constraints:
-            if not check_func(state_vector[idx]):
-                infeasible.add(state_vector[idx])
-            else: 
-                feasible.add(state_vector[idx])
-    return {"infeasible": infeasible, "feasible": feasible}
-
-
-
-#----------------------------------------------
-#thoughts: given a problem and its solution
-#1. check constraints independence (assumed for pvsqa)
-#2. check solution exists (automatically done by qutip, if no solution will raise error) 
-#3.divide solution into feasible and infeasible part
-#4. post processing to change infeasible into feasible
-#......................................................
-
-#need: get all solutions-->divide into feasible and infeasible, for infeasible ones use mapping
-
-
-
-
-def greedy_post_processing_logic(
-        sigma_prime: qutip.Qobj, 
-        Q_prime: np.ndarray,
-        n_spins: int) -> qutip.Qobj:
-    """
-    Greedy post-processing logic for PVSQA.
-
-    Parameters:
-    sigma_prime (Qobj): Input spin configuration (values ±1).
-    Q_prime (np.ndarray): Hamiltonian for the problem instance. Defined as H_ising + H_cst.
-    n_spins (int): Number of spins in the problem instance.
-
-    Returns:
-    sigma (Qobj): Processed spin configuration (values ±1).
-    """
-
-    # Convert spin configuration to binary
-    #sigma_prime should be taken from infeasible solutions if running in the real case
-    x = (sigma_prime.full() + 1) // 2
-
-    f = True
-    while f:
-        delta_Q = np.zeros(n_spins)
-        
-        for i in range(n_spins):
-            # Calculate energy change flip x[i]
-            delta_x = 1 - 2 * x[i]
-            delta_Q[i] = delta_x * (Q_prime[i, :] @ x + Q_prime[:, i] @ x - Q_prime[i, i] * x[i])
-
-        # Find the best spin flip
-        j = np.argmin(delta_Q)
-
-        if delta_Q[j] < 0:
-            x[j] = 1 - x[j]  # flip spin
-        else:
-            f = False
-
-    # Convert binary configuration back to spins
-    sigma = 2 * x - 1
-    return qutip.Qobj(sigma)
-
+from qutip import Qobj
+from config import Configuration
 
 def greedy_post_processing(
-        state_psi:qutip.Qobj,
-        constraints: list[ConstraintTuple],
-        Hamiltonian: qutip.Qobj,
+        sigma_prime: str,
+        J: np.ndarray,
+        h: np.ndarray, 
         n_spins: int
-) -> qutip.Qobj:
+) -> str:
     """
-    Greedy post-processing algorithm for PVSQA.
-
-    Parameters:
-    state_psi (Qobj): Resultant state after time evolution.
-    constraints (list[ConstraintTuple]): List of constraints for the problem instance.
-    Hmailtonian (Qobj): Hamiltonian for the problem instance.
-    n_spins (int): Number of spins in the problem instance.
-
+    Algorithm 1: Greedy Postprocessing Algorithm.
+    
+    Refines a binary string sigma' to sigma by iteratively flipping spins 
+    that reduce the energy of H = sum_{i,j} J_ij s_i s_j + sum_i h_i s_i.
+    
+    Args:
+        sigma_prime: input bitstring (e.g., "10101")
+        J: Interaction matrix (N x N)
+        h: On-site fields (N)
+        n_spins: number of spins
+        
     Returns:
-    feasible_solutions (Qobj): Processed list of feasible solutions..
+        sigma: refined bitstring
     """
-    if not _check_constraints_independence(constraints):
-        raise ValueError("The constraints on this problem are not independent, " \
-        "greedy post processing cannot be applied.")
     
-    result_dict = _categorise_solution(state_psi, constraints, n_spins)
-    infeasible_solutions = result_dict["infeasible"]
-    feasible_solutions = list(result_dict["feasible"])
-    Q_prime = Hamiltonian.full()
-
-    for sigma_prime in infeasible_solutions:
-        sigma = greedy_post_processing_logic(
-            sigma_prime,
-            Q_prime,
-            n_spins
-        )
-        feasible_solutions.append(sigma)
+    # Map '0' -> +1, '1' -> -1
+    spins = np.array([1 if c == '0' else -1 for c in sigma_prime], dtype=float)
     
-    return qutip.Qobj(feasible_solutions)
+    # Energy E = s.T @ J @ s + h.T @ s
+    # Since J is symmetric and we sum overall pairs (usually sum_{i<j}), 
+    # but here let's assume J is the full matrix where diff_ij is counted once?
+    # Or J_ij and J_ji both exist?
+    # Standard Ising: H = sum_{i<j} J_{ij} s_i s_j + ...
+    # If J is full symmetric matrix with zeros on diagonal: 
+    # E = 0.5 * s.T @ J @ s + h.T @ s
+    
+    # Let's assume J is the full symmetric matrix.
+    
+    f = True
+    while f:
+        # Calculate Delta E for each flip
+        # If we flip k (s_k -> -s_k):
+        # Delta E = E_new - E_old
+        # Change in linear term: h_k (-s_k) - h_k (s_k) = -2 h_k s_k
+        # Change in quad term: 
+        #   Terms involving k are sum_{j} J_{kj} s_k s_j 
+        #   Since J symmetric: sum_{j} J_{kj} s_k s_j + sum_{i} J_{ik} s_i s_k = 2 sum_{j} J_{kj} s_k s_j
+        #   Change is -2 * (2 * sum_{j!=k} J_{kj} s_k s_j) ??
+        #   Wait.
+        #   E = 0.5 sum sum J_ij s_i s_j.
+        #   Part with k: 0.5 ( sum_j J_kj s_k s_j + sum_i J_ik s_i s_k )
+        #               = sum_j J_kj s_k s_j
+        #   Change (s_k -> -s_k): - (sum_j J_kj s_k s_j) - (original) = -2 sum_j J_kj s_k s_j
+        
+        # So Delta E_k = -2 s_k ( sum_j J_{kj} s_j + h_k )
+        
+        # Vectorized calculation:
+        # effective_local_field[k] = (J @ s)[k] + h[k]
+        # Delta E[k] = -2 * s[k] * effective_local_field[k]
+        # BUT we assume J diagonal is 0.
+        
+        effective_field = J @ spins + h
+        delta_E = -2 * spins * effective_field
+        
+        # Find best flip
+        best_idx = np.argmin(delta_E)
+        min_delta = delta_E[best_idx]
+        
+        if min_delta < -1e-9:
+            # Flip
+            spins[best_idx] *= -1
+            # Optimization: can update effective_field incrementally? 
+            # new_field = old_field + J[:, k] * (change_in_sk)
+            # change_in_sk = -2 * old_sk
+            # But N is small here.
+        else:
+            f = False
+            
+    # Convert back
+    res_str = "".join(['0' if s > 0 else '1' for s in spins])
+    return res_str
 
